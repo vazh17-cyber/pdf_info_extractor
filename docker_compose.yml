@@ -1,0 +1,28 @@
+services:
+  # The Python Extraction Engine
+  pdf-engine:
+    build: ./python_extractor
+    container_name: pdf-engine
+    # No ports needed if only the Go app talks to it, 
+    # but kept here if you want to test it from your browser
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # The Go Orchestrator
+  go-orchestrator:
+    build: ./go_pdf
+    container_name: go-orchestrator
+    depends_on:
+      pdf-engine:
+        condition: service_healthy
+    environment:
+      # NOTE: We change 'localhost' to 'pdf-engine' (the service name)
+      - EXTRACTION_URL=http://pdf-engine:8000/extract
+    volumes:
+      # ':z' is critical for Podman/SELinux permissions
+      - ./test_pdfs:/app/test_pdfs:z,ro

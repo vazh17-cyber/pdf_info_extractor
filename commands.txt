@@ -1,0 +1,20 @@
+# 1. Create the pod
+podman pod create --name pdf-extractor-pod -p 8080:8080
+
+# 2. Build images
+podman build -t pdf-engine ./python-extractor
+podman build -t go-app ./go-pdf
+
+# 3. Run Python engine in the pod
+podman run -d \
+  --pod pdf-extractor-pod \
+  --name pdf-engine-cont \
+  pdf-engine
+
+# 4. Run Go app in the pod with a Volume Mount
+# Replace $(pwd)/my_pdfs with the actual path to your PDF folder
+podman run -it --rm \
+  --pod pdf-extractor-pod \
+  --name go-app-cont \
+  -v $(pwd)/test_pdfs:/pdfs:Z \
+  go-app
