@@ -1,0 +1,2 @@
+podman exec -it postgres-db psql -U user -d pdf_knowledge -c \
+"COPY (SELECT id, markdown_content, created_at FROM pdf_storage) TO STDOUT WITH CSV HEADER;" > exported_data.csv

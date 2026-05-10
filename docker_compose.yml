@@ -1,28 +1,50 @@
 services:
-  # The Python Extraction Engine
-  pdf-engine:
-    build: ./python_extractor
-    container_name: pdf-engine
-    # No ports needed if only the Go app talks to it, 
-    # but kept here if you want to test it from your browser
+  # 1. The Database (Postgres)
+  postgres-db:
+    image: postgres:17-alpine
+    container_name: postgres-db
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=pass
+      - POSTGRES_DB=pdf_knowledge
     ports:
-      - "8000:8000"
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data:Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d pdf_knowledge"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 2. The Python Extraction Engine
+  pdf-engine:
+    build: 
+      context: ./python-extractor
+    container_name: pdf-engine
+    # No ports exposed to host, only internal
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # The Go Orchestrator
-  go-orchestrator:
-    build: ./go_pdf
-    container_name: go-orchestrator
+  # 3. The Go Orchestrator
+  go-app:
+    build: 
+      context: ./go-pdf
+    container_name: go-app
     depends_on:
+      postgres-db:
+        condition: service_healthy
       pdf-engine:
         condition: service_healthy
     environment:
-      # NOTE: We change 'localhost' to 'pdf-engine' (the service name)
+      # In Compose, we use the SERVICE NAME as the hostname
       - EXTRACTION_URL=http://pdf-engine:8000/extract
+      - DB_URL=postgres://user:pass@postgres-db:5432/pdf_knowledge?sslmode=disable
     volumes:
-      # ':z' is critical for Podman/SELinux permissions
-      - ./test_pdfs:/app/test_pdfs:z,ro
+      - ./test_pdfs:/pdfs:z,ro
+
+volumes:
+  pg_data:

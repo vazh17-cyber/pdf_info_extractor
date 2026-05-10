@@ -1,9 +1,31 @@
 # 1. Create the pod
-podman pod create --name pdf-extractor-pod -p 8080:8080
+podman pod create --name pdf-extractor-pod -p 8080:8080 -p 5432:5432
 
 # 2. Build images
-podman build -t pdf-engine ./python-extractor
-podman build -t go-app ./go-pdf
+podman build -t pdf-engine ./python_extractor
+podman build -t go-app ./go_pdf
+
+# 2a. Create a volume for persistence
+podman volume create pg_data
+
+# 2b. Run Postgres in the pod
+podman run -d \
+  --pod pdf-extractor-pod \
+  --name postgres-db \
+  -e POSTGRES_USER=user \
+  -e POSTGRES_PASSWORD=pass \
+  -e POSTGRES_DB=pdf_knowledge \
+  -v pg_data:/var/lib/postgresql/data:Z \
+  postgres:17-alpine
+
+# 2c. Create the table
+podman exec -it postgres-db psql -U user -d pdf_knowledge -c \
+"CREATE TABLE IF NOT EXISTS pdf_storage (
+    id SERIAL PRIMARY KEY,
+    filename TEXT UNIQUE,
+    markdown_content TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);"
 
 # 3. Run Python engine in the pod
 podman run -d \
@@ -16,5 +38,7 @@ podman run -d \
 podman run -it --rm \
   --pod pdf-extractor-pod \
   --name go-app-cont \
+  -e EXTRACTION_URL=http://localhost:8000/extract \
+  -e DB_URL=postgres://user:pass@localhost:5432/pdf_knowledge \
   -v $(pwd)/test_pdfs:/pdfs:Z \
   go-app

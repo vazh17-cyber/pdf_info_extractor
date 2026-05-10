@@ -17,7 +17,7 @@ async def extract_pdf(file: UploadFile = File(...)):
     try:
         # Convert PDF to Markdown (Effective for LLMs and structure)
         md_text = pymupdf4llm.to_markdown(temp_path)
-        return {"content": md_text, "status": "success"}
+        return {"content": md_text, "status": "success", "file": file.filename}
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)

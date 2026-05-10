@@ -10,7 +10,32 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"context"
+	"encoding/json"
+	"github.com/jackc/pgx/v5" // You'll need: go get github.com/jackc/pgx/v5
 )
+
+type ExtractionResponse struct {
+	Content string `json:"content"`
+	Status  string `json:"status"`
+	File    string `json:"file"`
+}
+
+func saveToPostgres(filename, content string) error {
+	// Database URL (Service name from docker-compose)
+	connStr := "postgres://user:pass@localhost:5432/pdf_knowledge?sslmode=disable"
+	conn, err := pgx.Connect(context.Background(), connStr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+
+	_, err = conn.Exec(context.Background(),
+		"INSERT INTO pdf_storage (filename, markdown_content) VALUES ($1, $2)",
+		filename, content)
+	
+	return err
+}
 
 func sendToEngine(filePath string, url string) (string, error) {
 	file, _ := os.Open(filePath)
@@ -55,7 +80,21 @@ func main() {
 			}
 			
 			// For testing: print first 100 chars of extracted Markdown
-			fmt.Printf("--- Success [%s] ---\n%s\n\n", f.Name(), content[:100])
+			fmt.Printf("--- Success [%s] ---\n%s\n\n", f.Name(), content)
+			// 1. Unmarshal JSON string into the struct
+			var extraction ExtractionResponse
+			err = json.Unmarshal([]byte(content), &extraction)
+			if err != nil {
+				log.Printf("JSON Error: %v", err)
+				continue
+			}
+
+			// 2. Save the unmarshaled content to Postgres
+			err = saveToPostgres(extraction.File, extraction.Content)
+			if err != nil {
+				log.Printf("DB Error for %s: %v", extraction.File, err)
+			}
+			
 		}
 	}
 }
